@@ -125,6 +125,8 @@ defmodule Yugo.Parser do
     end
   end
 
+  defp parse_untagged_with_status(_resp, _status), do: []
+
   defp parse_untagged_no_status(resp) do
     cond do
       Regex.match?(~r/^CAPABILITY /is, resp) ->
