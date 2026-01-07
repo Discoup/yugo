@@ -400,7 +400,7 @@ defmodule Yugo.Parser do
   # Mapping obsolescent alpha zones to second offsets
   defp rfc5322_alpha_zones,
     do: %{
-      "UT" => 0,
+      "UTC" => 0,
       "GMT" => 0,
       "EST" => -(5 * 3600),
       "EDT" => -(4 * 3600),
