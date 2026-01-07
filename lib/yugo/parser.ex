@@ -370,7 +370,7 @@ defmodule Yugo.Parser do
 
   def rfc5322_to_datetime(text) when is_binary(text) do
     regex =
-      ~r/^(?:(?<day_name>\w{3}),\s+)?(?<day>\d{1,2})\s+(?<month>\w{3})\s+(?<year>\d{4})\s+(?<hour>\d{2}):(?<min>\d{2})(?::(?<sec>\d{2}))?\s+(?<tz>[+-]\d{4}|[A-Z]+)(?:\s*\(.*\))?$/
+      ~r/^(?:(?<day_name>\w{3,}),\s+)?(?<day>\d{1,2})\s+(?<month>\w{3,})\s+(?<year>\d{4})\s+(?<hour>\d{2}):(?<min>\d{2})(?::(?<sec>\d{2}))?\s+(?<tz>[+-]\d{4}|[A-Z]+)(?:\s*\(.*\))?$/
 
     case Regex.named_captures(regex, String.trim(text)) do
       nil -> nil
@@ -414,7 +414,7 @@ defmodule Yugo.Parser do
 
   defp build_datetime!(caps) do
     year = String.to_integer(caps["year"])
-    month = rfc5322_months()[caps["month"] |> String.capitalize()]
+    month = rfc5322_months()[caps["month"] |> String.slice(0, 3) |> String.capitalize()]
     day = String.to_integer(caps["day"])
     hour = String.to_integer(caps["hour"])
     minute = String.to_integer(caps["min"])

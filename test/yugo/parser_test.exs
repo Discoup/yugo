@@ -150,18 +150,38 @@ defmodule Yugo.ParserTest do
       assert Parser.rfc5322_to_datetime(input) == ~U[2026-01-05 10:00:00Z]
     end
 
-    test "correctly handles leap years" do
+    test "handles unabbreviated month name" do
+      input = "5 January 2026 10:00:00 +0000"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2026-01-05 10:00:00Z]
+    end
+
+    test "handles localized month name" do
+      input = "5 Gennaio 2026 10:00:00 +0000"
+      assert input |> Parser.rfc5322_to_datetime() |> is_nil()
+    end
+
+    test "ignores wrong day name" do
+      input = "Frog, 28 Feb 2024 12:00:00 +0000"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2024-02-28 12:00:00Z]
+    end
+
+    test "correctly handles existing leap years" do
       input = "Sat, 29 Feb 2024 12:00:00 +0000"
       assert Parser.rfc5322_to_datetime(input) == ~U[2024-02-29 12:00:00Z]
     end
 
-    test "raises on invalid calendar dates" do
+    test "correctly fails on missing leap years" do
+      input = "Sat, 29 Feb 2025 12:00:00 +0000"
+      assert input |> Parser.rfc5322_to_datetime() |> is_nil()
+    end
+
+
+    test "correctly fails on invalid calendar dates" do
       assert "31 Apr 2026 12:00:00 +0000" |> Parser.rfc5322_to_datetime() |> is_nil()
     end
 
-    test "raises on invalid format" do
+    test "correctly fails on invalid format" do
       assert "not-a-date" |> Parser.rfc5322_to_datetime() |> is_nil()
     end
-
   end
 end
