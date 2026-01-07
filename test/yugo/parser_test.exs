@@ -99,8 +99,7 @@ defmodule Yugo.ParserTest do
            subject: nil,
            to: []
          }}
-    ] =
-      Parser.parse_response("* 1 FETCH (ENVELOPE (NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL))")
+    ] = Parser.parse_response("* 1 FETCH (ENVELOPE (NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL))")
   end
 
   test "parse FETCH response message/rfc822 forwarded email" do
@@ -113,5 +112,56 @@ defmodule Yugo.ParserTest do
 
     # Should not crash and should return a fetch action with multipart body
     assert [fetch: {1, :body, {:multipart, _parts}}] = result
+  end
+
+  describe "rfc5322_to_datetime/1" do
+    test "parses standard datetime and shifts to UTC" do
+      input = "Wed, 17 Jul 1996 02:23:25 -0700 (PDT)"
+      assert Parser.rfc5322_to_datetime(input) == ~U[1996-07-17 09:23:25Z]
+    end
+
+    test "parses numeric offset without day of week" do
+      input = "08 Dec 2022 04:21:35 +0000"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2022-12-08 04:21:35Z]
+    end
+
+    test "parses alpha timezones (EST)" do
+      input = "08 Dec 2022 04:21:35 EST"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2022-12-08 09:21:35Z]
+    end
+
+    test "parses alpha timezones (PDT)" do
+      input = "01 Jul 2026 12:00:00 PDT"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2026-07-01 19:00:00Z]
+    end
+
+    test "handles missing seconds (defaults to 00)" do
+      input = "08 Dec 2022 04:21 GMT"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2022-12-08 04:21:00Z]
+    end
+
+    test "ignores unknown alpha timezone" do
+      input = "08 Dec 2022 04:21:35 JST"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2022-12-08 04:21:35Z]
+    end
+
+    test "handles single digit days" do
+      input = "5 Jan 2026 10:00:00 +0000"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2026-01-05 10:00:00Z]
+    end
+
+    test "correctly handles leap years" do
+      input = "Sat, 29 Feb 2024 12:00:00 +0000"
+      assert Parser.rfc5322_to_datetime(input) == ~U[2024-02-29 12:00:00Z]
+    end
+
+    test "raises on invalid calendar dates" do
+      assert "31 Apr 2026 12:00:00 +0000" |> Parser.rfc5322_to_datetime() |> is_nil()
+    end
+
+    test "raises on invalid format" do
+      assert "not-a-date" |> Parser.rfc5322_to_datetime() |> is_nil()
+    end
+
   end
 end

@@ -369,65 +369,70 @@ defmodule Yugo.Parser do
   def rfc5322_to_datetime(nil), do: nil
 
   def rfc5322_to_datetime(text) when is_binary(text) do
-    regex = ~r/^(?:(?<day_name>\w{3}),\s+)?(?<day>\d{1,2})\s+(?<month>\w{3})\s+(?<year>\d{4})\s+(?<hour>\d{2}):(?<min>\d{2})(?::(?<sec>\d{2}))?\s+(?<tz>[+-]\d{4}|[A-Z]+)$/
+    regex =
+      ~r/^(?:(?<day_name>\w{3}),\s+)?(?<day>\d{1,2})\s+(?<month>\w{3})\s+(?<year>\d{4})\s+(?<hour>\d{2}):(?<min>\d{2})(?::(?<sec>\d{2}))?\s+(?<tz>[+-]\d{4}|[A-Z]+)(?:\s*\(.*\))?$/
 
     case Regex.named_captures(regex, String.trim(text)) do
-      nil -> {:error, :invalid_format}
-      caps -> build_datetime(caps)
+      nil -> nil
+      caps -> build_datetime!(caps)
     end
+  rescue
+    _ -> nil
   end
 
   # Mapping month abbreviations to numbers
-  defp rfc5322_months, do: %{
-    "Jan" => 1, "Feb" => 2, "Mar" => 3, "Apr" => 4, "May" => 5, "Jun" => 6,
-    "Jul" => 7, "Aug" => 8, "Sep" => 9, "Oct" => 10, "Nov" => 11, "Dec" => 12
-  }
+  defp rfc5322_months,
+    do: %{
+      "Jan" => 1,
+      "Feb" => 2,
+      "Mar" => 3,
+      "Apr" => 4,
+      "May" => 5,
+      "Jun" => 6,
+      "Jul" => 7,
+      "Aug" => 8,
+      "Sep" => 9,
+      "Oct" => 10,
+      "Nov" => 11,
+      "Dec" => 12
+    }
 
   # Mapping obsolescent alpha zones to second offsets
-  defp rfc5322_alpha_zones, do: %{
-    "UT"  => 0, "GMT" => 0,
-    "EST" => -18000, "EDT" => -14400,
-    "CST" => -21600, "CDT" => -18000,
-    "MST" => -25200, "MDT" => -21600,
-    "PST" => -28800, "PDT" => -25200
-  }
+  defp rfc5322_alpha_zones,
+    do: %{
+      "UT" => 0,
+      "GMT" => 0,
+      "EST" => -(5 * 3600),
+      "EDT" => -(4 * 3600),
+      "CST" => -21600,
+      "CDT" => -18000,
+      "MST" => -25200,
+      "MDT" => -21600,
+      "PST" => -28800,
+      "PDT" => -25200
+    }
 
-  defp build_datetime(caps) do
-    year   = String.to_integer(caps["year"])
-    month  = rfc5322_months()[caps["month"]]
-    day    = String.to_integer(caps["day"])
-    hour   = String.to_integer(caps["hour"])
+  defp build_datetime!(caps) do
+    year = String.to_integer(caps["year"])
+    month = rfc5322_months()[caps["month"] |> String.capitalize()]
+    day = String.to_integer(caps["day"])
+    hour = String.to_integer(caps["hour"])
     minute = String.to_integer(caps["min"])
-    second = if caps["sec"] == "", do: 0, else: String.to_integer(caps["sec"])
-    
-    case parse_offset(caps["tz"]) do
-      {:ok, offset} ->
-        with {:ok, dt} <- DateTime.new(Date.new!(year, month, day), Time.new!(hour, minute, second)),
-             shifted_dt <- DateTime.add(dt, -offset, :second) do
-          # Return a UTC-normalized DateTime with the original offset stored
-          {:ok, %{shifted_dt | utc_offset: offset, std_offset: 0}}
-        end
-      :error -> 
-        {:error, :unknown_timezone}
-    end
-  rescue
-    _ -> {:error, :invalid_date}
+    second = if(caps["sec"] == "", do: 0, else: String.to_integer(caps["sec"]))
+    offset_seconds = parse_offset!(caps["tz"])
+
+    DateTime.new!(Date.new!(year, month, day), Time.new!(hour, minute, second), "Etc/UTC")
+    |> DateTime.add(-offset_seconds, :second)
   end
 
-  defp parse_offset(<<sign::binary-size(1), hh::binary-size(2), mm::binary-size(2)>>) 
-  when sign in ["+", "-"] do
-    seconds = (String.to_integer(hh) * 3600) + (String.to_integer(mm) * 60)
-    {:ok, if(sign == "-", do: -seconds, else: seconds)}
+  defp parse_offset!(<<sign::binary-size(1), hh::binary-size(2), mm::binary-size(2)>> <> _rest)
+       when sign in ["+", "-"] do
+    seconds = String.to_integer(hh) * 3600 + String.to_integer(mm) * 60
+    if(sign == "-", do: -seconds, else: seconds)
   end
 
-  defp parse_offset(tz) do
-    rfc5322_alpha_zones()
-    |> Map.fetch(tz)
-    |> case do
-      {:ok, offset} -> {:ok, offset}
-      :error -> :error
-    end
-  end
+  defp parse_offset!(tz),
+    do: Map.get(rfc5322_alpha_zones(), tz |> String.trim() |> String.upcase(), 0)
 
   defp parse_body(<<"((", _::binary>> = rest) do
     <<?(, rest::binary>> = rest
